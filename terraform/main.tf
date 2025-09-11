@@ -73,6 +73,8 @@ module "alb-asg" {
   s3_bucket_name           = module.s3.bucket_name
   
   tags = var.common_tags
+
+  depends_on = [module.rds]
 }
 
 # Monitoring Module

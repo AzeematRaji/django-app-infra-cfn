@@ -1,4 +1,4 @@
-aws_region = "us-east-1" 
+aws_region = "eu-north-1" 
 s3_bucket_name = "django-app-azeemah-20241207-bucket" 
  
 db_name = "djangoapp"

@@ -3,14 +3,11 @@
 set -e  # Exit immediately if a command fails
 set -u  # Treat unset variables as errors
 
-# Log all output for debugging
-exec > >(tee /var/log/user-data.log) 2>&1
 
 echo "Starting Django deployment at $(date)"
 
 # Update system
 sudo apt update -y
-sudo apt upgrade -y
 
 # Install required packages
 sudo apt install -y python3 python3-pip git nginx curl unzip python3-venv python3-full

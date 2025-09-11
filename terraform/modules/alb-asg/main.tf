@@ -1,22 +1,7 @@
-data "aws_ami" "ubuntu" {
-  most_recent = true
-  owners      = ["099720109477"]
-
-  filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
-  }
-
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
-  }
-}
-
 # Launch Template
 resource "aws_launch_template" "django_app" {
   name_prefix   = "django-app-"
-  image_id      = data.aws_ami.ubuntu.id
+  image_id      = "ami-0a716d3f3b16d290c"
   instance_type = var.instance_type
   
   vpc_security_group_ids = [var.ec2_security_group_id]
