@@ -11,8 +11,6 @@ This repository contains Infrastructure as Code (IaC) implementations for deploy
 - [CloudFormation Deployment](#cloudformation-deployment)
 - [Monitoring and Maintenance](#monitoring-and-maintenance)
 - [Security](#security)
-- [Troubleshooting](#troubleshooting)
-- [Cost Optimization](#cost-optimization)
 - [Cleanup](#cleanup)
 
 ## Overview
@@ -76,10 +74,13 @@ The following AWS permissions are needed:
 
 ### Option 1: Automated Terraform Deployment
 
+set `terraform.tfvars` using the `example.tfvars` as a template
+
 ```bash
 # Clone the repository
 git clone <repository-url>
-cd aws-infrastructure
+cd django-app-infra-cfn
+cd scripts
 
 # Make scripts executable
 chmod +x *.sh
@@ -93,14 +94,39 @@ chmod +x *.sh
 ```bash
 # Clone the repository
 git clone <repository-url>
-cd aws-infrastructure
+cd django-app-infra-cfn
+cd scripts
 
 # Make scripts executable
 chmod +x *.sh
-
-# Run CloudFormation deployment
-./deploy-cloudformation.sh
 ```
+#### Create a new stack:
+
+```bash
+./create-cloudformation.sh <stack-name> <template-file> <parameters-file>
+
+# Example:
+./create-cloudformation.sh django-app ./cloudformation/template.yaml ./cloudformation/parameters.json
+```
+#### Update an existing stack
+
+`./update-cloudformation.sh <stack-name> <template-file> <parameters-file>`
+
+
+This script updates the specified stack with any changes from the template or parameters file.
+
+#### Deploy (create or update) a stack
+
+```bash
+./deploy-cloudformation.sh <stack-name> <template-file> <parameters-file>
+```
+The deploy-cloudformation.sh script is smart:
+
+- If the stack does not exist → it creates it.
+
+- If the stack already exists → it updates it.
+
+This makes it especially useful for automation in CI/CD pipelines.
 
 ## Terraform Deployment
 
@@ -113,24 +139,7 @@ chmod +x *.sh
 
 2. **Create configuration file:**
    ```bash
-   cp terraform.tfvars.example terraform.tfvars
-   ```
-
-3. **Edit terraform.tfvars:**
-   ```hcl
-   aws_region = "us-east-1"
-   
-   # Database configuration
-   db_password = "YourSecurePassword123!"
-   
-   # S3 bucket (must be globally unique)
-   s3_bucket_name = "your-unique-bucket-name-2024"
-   
-   # Optional customizations
-   instance_type = "t3.medium"
-   min_size = 2
-   max_size = 6
-   desired_capacity = 2
+   cp example.tfvars terraform.tfvars
    ```
 
 4. **Deploy infrastructure:**
@@ -157,14 +166,17 @@ terraform/
 ├── main.tf                 # Main configuration
 ├── variables.tf           # Variable definitions
 ├── outputs.tf            # Output values
+├── providers.tf           # providers definitions
 ├── terraform.tfvars      # Variable values
+├── userdata            # userdata script
+    └── django-app-setup.sh
 └── modules/
     ├── vpc/              # VPC and networking
-    ├── security/         # Security groups and IAM
-    ├── compute/          # EC2, ASG, ALB
-    ├── database/         # RDS configuration
-    ├── storage/          # S3 bucket
-    └── monitoring/       # CloudWatch resources
+    ├── iam/              # Security groups and IAM
+    ├── alb-asg/          # EC2, ASG, ALB
+    ├── rds/              # RDS configuration
+    ├── s3/               # S3 bucket
+    └── cloudwatch/       # CloudWatch resources
 ```
 
 ## CloudFormation Deployment
@@ -175,10 +187,8 @@ terraform/
    ```bash
    aws cloudformation create-stack \
      --stack-name django-app-stack \
-     --template-body file://cloudformation/django-app-stack.yaml \
-     --parameters \
-       ParameterKey=DBPassword,ParameterValue=YourSecurePassword123! \
-       ParameterKey=S3BucketName,ParameterValue=your-unique-bucket-name \
+     --template-body file://cloudformation/template.yaml \
+     --parameters file://cloudformation/parameters.json \
      --capabilities CAPABILITY_IAM \
      --region us-east-1
    ```
@@ -196,17 +206,6 @@ terraform/
      --stack-name django-app-stack \
      --query 'Stacks[0].Outputs'
    ```
-
-### CloudFormation Parameters
-
-| Parameter | Description | Default | Required |
-|-----------|-------------|---------|----------|
-| VpcCIDR | CIDR block for VPC | 10.0.0.0/16 | No |
-| InstanceType | EC2 instance type | t3.medium | No |
-| MinSize | Minimum instances | 2 | No |
-| MaxSize | Maximum instances | 6 | No |
-| DBPassword | Database password | - | Yes |
-| S3BucketName | S3 bucket name | - | Yes |
 
 ## Monitoring and Maintenance
 
@@ -231,7 +230,10 @@ The deployment creates a CloudWatch dashboard with the following metrics:
 
 **Log Groups Created:**
 - `/aws/ec2/django-app` - Application logs
-- `/aws/ec2/django-app/access` - Nginx access logs
+- `/aws/ec2/nginx-access` - Nginx access logs
+- `/aws/ec2/nginx-error` - Nginx error logs
+- `/aws/ec2/gunicorn` - Gunicorn logs
+
 
 **Log Retention:**
 - Application logs: 7 days
@@ -267,7 +269,7 @@ The application includes a health check endpoint at `/health/` that:
 
 **Security Group Rules:**
 - ALB: HTTP (80) and HTTPS (443) from internet
-- EC2: Port 8000 from ALB security group only
+- EC2: Port 80 from ALB security group only
 - RDS: Port 5432 from EC2 security group only
 
 ### Identity and Access Management
@@ -372,38 +374,6 @@ aws logs get-log-events --log-group-name /aws/ec2/django-app --log-stream-name <
 aws logs tail /aws/ec2/django-app --follow
 ```
 
-## Cost Optimization
-
-### Resource Sizing Recommendations
-
-**Development Environment:**
-- Instance Type: t3.micro or t3.small
-- RDS: db.t3.micro
-- Min/Max Instances: 1/2
-
-**Production Environment:**
-- Instance Type: t3.medium or t3.large
-- RDS: db.t3.small or db.t3.medium
-- Min/Max Instances: 2/6
-
-### Cost-Saving Features
-
-1. **Auto Scaling:** Automatically adjusts capacity based on demand
-2. **Spot Instances:** Can be configured for non-critical workloads
-3. **Reserved Instances:** Consider for predictable workloads
-4. **S3 Lifecycle Policies:** Transition logs to cheaper storage classes
-
-### Monthly Cost Estimates (us-east-1)
-
-**Basic Setup (2 t3.medium instances):**
-- EC2 instances: ~$60/month
-- ALB: ~$20/month
-- RDS db.t3.micro: ~$15/month
-- NAT Gateways: ~$45/month
-- S3 and data transfer: ~$10/month
-- **Total: ~$150/month**
-
-**Note:** Costs vary based on usage, region, and specific configuration.
 
 ## Cleanup
 
@@ -411,7 +381,7 @@ aws logs tail /aws/ec2/django-app --follow
 
 ```bash
 # Using the provided script
-./destroy-infrastructure.sh
+./scripts/delete-terraform.sh
 
 # Or manually
 cd terraform/
@@ -422,7 +392,7 @@ terraform destroy
 
 ```bash
 # Using the provided script
-./destroy-infrastructure.sh
+./scripts/delete-cloudformation.sh
 
 # Or manually
 aws cloudformation delete-stack --stack-name django-app-stack
@@ -438,64 +408,6 @@ After running destroy commands, verify these resources are deleted:
 - IAM roles and policies
 - CloudWatch log groups
 
-## Advanced Configuration
-
-### SSL/TLS Configuration
-
-To add HTTPS support:
-
-1. **Request SSL certificate:**
-   ```bash
-   aws acm request-certificate \
-     --domain-name your-domain.com \
-     --validation-method DNS
-   ```
-
-2. **Update ALB listener:**
-   Add HTTPS listener (port 443) in Terraform or CloudFormation
-
-3. **Update security groups:**
-   Allow HTTPS traffic (port 443)
-
-### Custom Domain Setup
-
-1. **Route 53 hosted zone:**
-   ```bash
-   aws route53 create-hosted-zone --name your-domain.com --caller-reference $(date +%s)
-   ```
-
-2. **Create CNAME record:**
-   Point your domain to the ALB DNS name
-
-### Database Encryption
-
-To enable RDS encryption at rest:
-
-**Terraform:**
-```hcl
-resource "aws_db_instance" "main" {
-  # ... other configurations
-  storage_encrypted = true
-  kms_key_id       = aws_kms_key.rds.arn
-}
-```
-
-**CloudFormation:**
-```yaml
-Database:
-  Type: AWS::RDS::DBInstance
-  Properties:
-    # ... other properties
-    StorageEncrypted: true
-```
-
-### Multi-Region Deployment
-
-For multi-region setup:
-1. Deploy infrastructure in multiple regions
-2. Configure Route 53 for DNS failover
-3. Set up cross-region RDS read replicas
-4. Consider S3 cross-region replication
 
 ## Support and Contributing
 
