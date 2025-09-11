@@ -3,7 +3,7 @@
 This repository contains Infrastructure as Code (IaC) implementations for deploying a highly available, scalable Django application on AWS using both Terraform and CloudFormation.
 
 # Infrastructure Diagram
-![](images/django-infra.png)
+![](django-infra.png)
 
 
 ## Table of Contents
